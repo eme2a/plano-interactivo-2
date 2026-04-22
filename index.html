@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Panel Mural</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+:root {
+  --nav-h: 62px;
+  --anim: 0.34s cubic-bezier(0.4, 0, 0.2, 1);
+  --drawer-bg: rgba(8, 16, 30, 0.97);
+  --border: rgba(0, 180, 216, 0.18);
+  --cyan: #00b4d8; --amber: #ffb300; --green: #00c853;
+  --red: #ff1744; --orange: #ff5722; --indigo: #7c83ff;
+  --purple: #ce93d8; --teal: #00bfa5;
+}
+html, body { width:100%; height:100%; overflow:hidden; background:#000; font-family:'Segoe UI',system-ui,sans-serif; color:#e0f4ff; }
+ 
+#scene {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  bottom: var(--nav-h);
+  overflow: hidden;
+  background: #000;
+}
+ 
+#scene-inner {
+  position: absolute;
+  top: 0; left: 0;
+  width: 1920px; height: 1080px;
+  transform-origin: top left;
+}
+ 
+.fp-layer {
+  position: absolute; inset: 0;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  transition: opacity 0.4s ease;
+}
+#fp-base     { background-image: url('/local/floorplan3d/plano_interactivo/vs-planocasaok.png');            opacity: 1; }
+#fp-cocina   { background-image: url('/local/floorplan3d/plano_interactivo/vs-luzcocinafrenteok.png');      opacity: 0; }
+#fp-comedor  { background-image: url('/local/floorplan3d/plano_interactivo/vs-luzcomedorok.png');           opacity: 0; }
+#fp-living   { background-image: url('/local/floorplan3d/plano_interactivo/vs-luzlivingok.png');            opacity: 0; }
+#fp-cuadro   { background-image: url('/local/floorplan3d/plano_interactivo/vs-luzambientecuadrook.png');    opacity: 0; }
+#fp-arboles  { background-image: url('/local/floorplan3d/plano_interactivo/vs-luzarbolespatiook.png');      opacity: 0; }
+#fp-garage   { background-image: url('/local/floorplan3d/plano_interactivo/vs-luzgaragefrenteok.png');      opacity: 0; }
+#fp-reflector{ background-image: url('/local/floorplan3d/plano_interactivo/vs-luzsalidapatiook.png');       opacity: 0; }
+#fp-exterior { background-image: url('/local/floorplan3d/plano_interactivo/vs-luzexteriorfrenteok.png');    opacity: 0; }
+#fp-alero        { background-image: url('/local/floorplan3d/plano_interactivo/vs-aleropatiook.png');       opacity: 0; }
+#fp-garage-fondo { background-image: url('/local/floorplan3d/plano_interactivo/vs-garagefondook.png');      opacity: 0; }
+#fp-estudio  { background-image: url('/local/floorplan3d/plano_interactivo/vs-estudiook.png');              opacity: 0; }
+#fp-paso     { background-image: url('/local/floorplan3d/plano_interactivo/vs-pasook.png');                 opacity: 0; }
+#fp-taller   { background-image: url('/local/floorplan3d/plano_interactivo/vs-luztallerok.png');            opacity: 0; }
+#fp-tortuga  { background-image: url('/local/floorplan3d/plano_interactivo/vs-tortugafrenteok.png');        opacity: 0; }
+ 
+/* ── ÍCONOS ── */
+#icons-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.fp-icon {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: all; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  transition: transform 0.15s;
+}
+.fp-icon:active { transform: translate(-50%, -50%) scale(0.85); }
+.fp-icon svg { width: 36px; height: 36px; filter: drop-shadow(0 0 3px rgba(0,0,0,0.9)); transition: fill 0.25s, filter 0.25s; }
+.fp-icon .ic-label { font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.65); text-shadow: 0 1px 4px rgba(0,0,0,1); white-space: nowrap; }
+.fp-icon.light svg { fill: rgba(40,80,120,0.7); }
+.fp-icon.light:hover svg { fill: rgba(80,140,200,0.9); filter: drop-shadow(0 0 6px rgba(80,140,200,0.7)); }
+.fp-icon.light.on svg { fill: var(--amber); filter: drop-shadow(0 0 8px rgba(255,179,0,0.85)); }
+.fp-icon.sensor svg { fill: rgba(0,230,118,0.6); }
+.fp-icon.sensor:hover svg { fill: rgba(0,255,140,0.9); filter: drop-shadow(0 0 6px rgba(0,255,140,0.6)); }
+.fp-icon.sensor.open svg { fill: var(--red); filter: drop-shadow(0 0 8px rgba(255,23,68,0.9)); }
+.fp-icon.acceso svg { fill: rgba(180,180,180,0.45); }
+.fp-icon.acceso:hover svg { fill: rgba(220,220,220,0.75); }
+.fp-icon.acceso.on svg { fill: #ffd54f; filter: drop-shadow(0 0 8px rgba(255,213,79,0.85)); }
+#ic-riego.on svg    { fill: var(--green); filter: drop-shadow(0 0 8px rgba(0,200,80,0.85)); }
+#ic-servidor.on svg { fill: var(--cyan);  filter: drop-shadow(0 0 8px rgba(0,180,216,0.85)); }
+ 
+/* ── HUD ── */
+#hud { position: fixed; top: 0; left: 0; right: 0; bottom: var(--nav-h); pointer-events: none; z-index: 6; }
+.hud-pill {
+  position: absolute; background: rgba(0,0,0,0.62); backdrop-filter: blur(8px);
+  border-radius: 20px; padding: 4px 12px; font-size: 13px; font-weight: 700;
+  color: rgba(255,255,255,0.9); pointer-events: all; cursor: pointer;
+  border: 1px solid rgba(255,255,255,0.07); white-space: nowrap;
+  transition: background 0.3s, border-color 0.3s;
+}
+#hud-temp { top: 12px; left: 12px; }
+#hud-hum  { top: 44px; left: 12px; color: rgba(180,230,255,0.9); }
+ 
+#hud-alarm {
+  top: 12px; right: 12px; width: 44px; height: 44px; padding: 0;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+}
+#hud-alarm svg { width: 22px; height: 22px; fill: rgba(255,255,255,0.4); transition: fill 0.3s, filter 0.3s; }
+#hud-alarm.armed     { background: rgba(0,200,80,0.55);  border-color: rgba(0,200,80,0.5); }
+#hud-alarm.armed svg { fill: #fff; filter: drop-shadow(0 0 5px rgba(0,255,100,0.8)); }
+#hud-alarm.triggered     { background: rgba(255,23,68,0.85); border-color: rgba(255,23,68,0.7); }
+#hud-alarm.triggered svg { fill: #fff; filter: drop-shadow(0 0 8px #ff1744); animation: pulseRed 0.6s infinite alternate; }
+@keyframes pulseRed { from { opacity:1; } to { opacity:0.5; } }
+ 
+.hud-acceso {
+  width: 44px; height: 44px; padding: 0;
+  display: flex; align-items: center; justify-content: center; border-radius: 50%;
+}
+.hud-acceso svg { width: 22px; height: 22px; fill: rgba(255,255,255,0.35); transition: fill 0.25s, filter 0.25s; }
+#hud-tv.on           { background: rgba(0,180,216,0.22); border-color: rgba(0,180,216,0.45); }
+#hud-tv.on svg       { fill: var(--cyan); filter: drop-shadow(0 0 6px rgba(0,180,216,0.8)); }
+#hud-servidor.on     { background: rgba(0,180,216,0.22); border-color: rgba(0,180,216,0.45); }
+#hud-servidor.on svg { fill: var(--cyan); filter: drop-shadow(0 0 6px rgba(0,180,216,0.8)); }
+#hud-riego.on        { background: rgba(0,200,80,0.22);  border-color: rgba(0,200,80,0.45); }
+#hud-riego.on svg    { fill: var(--green); filter: drop-shadow(0 0 6px rgba(0,200,80,0.8)); }
+ 
+#hud-tv        { top: 64px;  right: 12px; }
+#hud-servidor  { top: 116px; right: 12px; }
+#hud-riego     { top: 168px; right: 12px; }
+#hud-asistente { top: 220px; right: 12px; }
+ 
+/* ── TÍTULO PANEL ── */
+#hud-titulo {
+  top: 150px; left: 60px;
+  pointer-events: none; cursor: default;
+  text-align: left; padding: 0; background: none; border: none;
+  backdrop-filter: none;
+}
+#hud-titulo .titulo-main {
+  display: block;
+  font-size: 26px; font-weight: 800; letter-spacing: 0.5px;
+  color: rgba(255,255,255,0.82);
+  text-shadow: 0 0 18px rgba(0,180,216,0.5), 0 2px 6px rgba(0,0,0,0.9);
+  line-height: 1.2; white-space: nowrap;
+}
+#hud-titulo .titulo-sub {
+  display: block;
+  font-size: 14px; font-weight: 500; letter-spacing: 0.3px;
+  color: rgba(0,180,216,0.7);
+  text-shadow: 0 1px 4px rgba(0,0,0,0.9);
+  margin-top: 3px; white-space: nowrap;
+}
+ 
+/* ── NAVBAR ── */
+#navbar {
+  position: fixed; bottom: 0; left: 0; right: 0; height: var(--nav-h);
+  background: rgba(4,8,18,0.97); backdrop-filter: blur(16px);
+  border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-around;
+  z-index: 100; padding: 0 2px;
+}
+.nav-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3px; padding: 4px 1px; cursor: pointer; border-radius: 12px;
+  transition: background 0.2s; height: 54px; border: none; background: transparent;
+}
+.nav-btn:active { background: rgba(255,255,255,0.06); }
+.nav-btn svg { width: 25px; height: 25px; fill: rgba(255,255,255,0.35); transition: fill 0.2s, transform 0.2s; }
+.nav-btn.active svg, .nav-btn:hover svg { fill: var(--icon-color, var(--cyan)); transform: scale(1.1); }
+.nav-btn span { font-size: 10px; font-weight: 600; color: rgba(255,255,255,0.35); transition: color 0.2s; }
+.nav-btn.active span, .nav-btn:hover span { color: var(--icon-color, var(--cyan)); }
+ 
+/* ── OVERLAY + DRAWER ── */
+#overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: var(--nav-h);
+  background: rgba(0,0,0,0.55); backdrop-filter: blur(2px);
+  z-index: 200; opacity: 0; pointer-events: none; transition: opacity var(--anim);
+}
+#overlay.visible { opacity: 1; pointer-events: all; }
+#drawer {
+  position: fixed; bottom: var(--nav-h); left: 0; right: 0; max-height: 62vh;
+  background: var(--drawer-bg); border-radius: 22px 22px 0 0;
+  border-top: 1px solid var(--border); z-index: 300;
+  transform: translateY(200%); visibility: hidden;
+  transition: transform var(--anim), visibility 0s var(--anim);
+  display: flex; flex-direction: column; overflow: hidden; pointer-events: none;
+}
+#drawer.open { transform: translateY(0); pointer-events: all; visibility: visible; transition: transform var(--anim), visibility 0s; }
+.drawer-handle { width: 40px; height: 4px; background: rgba(255,255,255,0.18); border-radius: 2px; margin: 10px auto 0; flex-shrink: 0; }
+.drawer-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px 6px; flex-shrink: 0; }
+.drawer-title { font-size: 1em; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.drawer-title svg { width: 20px; height: 20px; }
+.drawer-close { width: 32px; height: 32px; background: rgba(255,255,255,0.07); border: none; border-radius: 50%; color: rgba(255,255,255,0.6); font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.drawer-close:hover { background: rgba(255,255,255,0.14); }
+.drawer-body { flex: 1; overflow-y: auto; padding: 4px 12px 16px; }
+.drawer-body::-webkit-scrollbar { width: 3px; }
+.drawer-body::-webkit-scrollbar-thumb { background: rgba(0,180,216,0.3); border-radius: 2px; }
+ 
+/* ── TOGGLE GRID ── */
+.toggle-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 7px; margin-bottom: 8px; }
+.toggle-card { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 12px 8px; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; transition: all 0.18s; min-height: 78px; }
+.toggle-card:active { transform: scale(0.93); }
+.toggle-card.on        { background: rgba(255,179,0,0.11);  border-color: rgba(255,179,0,0.32); }
+.toggle-card.on.cyan   { background: rgba(0,180,216,0.11);  border-color: rgba(0,180,216,0.32); }
+.toggle-card.on.green  { background: rgba(0,200,80,0.11);   border-color: rgba(0,200,80,0.32); }
+.toggle-card.on.red    { background: rgba(255,50,50,0.11);  border-color: rgba(255,50,50,0.32); }
+.toggle-card.on.orange { background: rgba(255,87,34,0.11);  border-color: rgba(255,87,34,0.32); }
+.toggle-card svg { width: 26px; height: 26px; fill: rgba(255,255,255,0.28); transition: fill 0.2s; }
+.toggle-card.on svg        { fill: var(--amber); }
+.toggle-card.on.cyan svg   { fill: var(--cyan); }
+.toggle-card.on.green svg  { fill: var(--green); }
+.toggle-card.on.red svg    { fill: var(--red); }
+.toggle-card.on.orange svg { fill: var(--orange); }
+.tc-name { font-size: 10px; font-weight: 600; text-align: center; color: rgba(255,255,255,0.5); line-height: 1.2; }
+.toggle-card.on .tc-name { color: rgba(255,255,255,0.9); }
+.tc-state { font-size: 9px; color: rgba(255,255,255,0.28); }
+.toggle-card.on .tc-state { color: rgba(255,255,255,0.5); }
+ 
+/* ── SENSOR LIST ── */
+.sensor-list { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; }
+.sensor-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; transition: background 0.15s; }
+.sensor-row.open { background: rgba(255,23,68,0.09); border-color: rgba(255,23,68,0.28); }
+.sensor-row svg { width: 16px; height: 16px; fill: var(--green); flex-shrink: 0; }
+.sensor-row.open svg { fill: var(--red); filter: drop-shadow(0 0 4px var(--red)); }
+.sr-name { flex: 1; font-size: 11.5px; color: rgba(255,255,255,0.72); }
+.sr-state { font-size: 9.5px; font-weight: 700; color: var(--green); padding: 2px 7px; border-radius: 8px; background: rgba(0,200,80,0.09); }
+.sensor-row.open .sr-state { color: var(--red); background: rgba(255,23,68,0.11); }
+ 
+/* ── ALARMA ── */
+.alarm-status { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 16px; margin-bottom: 8px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); }
+.alarm-status svg { width: 30px; height: 30px; }
+.as-label { font-size: 9.5px; color: rgba(255,255,255,0.38); text-transform: uppercase; letter-spacing: 1px; }
+.as-state { font-size: 15px; font-weight: 700; }
+.alarm-status.disarmed  { border-color: rgba(0,200,80,0.28);  background: rgba(0,200,80,0.07); }
+.alarm-status.disarmed svg { fill: var(--green); }
+.alarm-status.disarmed .as-state { color: var(--green); }
+.alarm-status.armed     { border-color: rgba(255,179,0,0.28); background: rgba(255,179,0,0.07); }
+.alarm-status.armed svg { fill: var(--amber); }
+.alarm-status.armed .as-state { color: var(--amber); }
+.alarm-status.triggered { border-color: rgba(255,23,68,0.38);  background: rgba(255,23,68,0.1); }
+.alarm-status.triggered svg { fill: var(--red); filter: drop-shadow(0 0 8px var(--red)); }
+.alarm-status.triggered .as-state { color: var(--red); }
+.alarm-btns { display: flex; gap: 7px; margin-bottom: 10px; }
+.alarm-btn { flex: 1; padding: 9px; border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.75); font-size: 11px; font-weight: 600; cursor: pointer; transition: background 0.15s; }
+.alarm-btn:hover { background: rgba(255,255,255,0.1); }
+.alarm-btn.arm    { border-color: rgba(255,179,0,0.28); color: var(--amber); }
+.alarm-btn.disarm { border-color: rgba(0,200,80,0.28);  color: var(--green); }
+ 
+/* ── CLIMA ── */
+.clima-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 8px; }
+.clima-card { background: rgba(0,100,140,0.1); border: 1px solid rgba(0,180,216,0.18); border-radius: 16px; padding: 11px; }
+.cc-name { font-size: 10.5px; color: var(--cyan); font-weight: 600; margin-bottom: 6px; }
+.cc-temp { font-size: 26px; font-weight: 700; color: #fff; margin-bottom: 3px; }
+.cc-mode { font-size: 9.5px; color: rgba(255,255,255,0.4); margin-bottom: 8px; }
+.mode-btns { display: flex; gap: 3px; flex-wrap: wrap; }
+.mode-btn { padding: 4px 7px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.05); color: rgba(255,255,255,0.45); font-size: 9px; font-weight: 600; cursor: pointer; transition: all 0.15s; }
+.mode-btn.active { background: rgba(0,180,216,0.18); border-color: var(--cyan); color: var(--cyan); }
+ 
+/* ── ESCENAS ── */
+.scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 7px; margin-bottom: 8px; }
+.scene-card { background: rgba(80,60,200,0.09); border: 1px solid rgba(100,80,220,0.18); border-radius: 14px; padding: 13px 8px 9px; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; transition: all 0.15s; text-align: center; }
+.scene-card:active { transform: scale(0.91); }
+.scene-card:hover  { background: rgba(80,60,200,0.18); }
+.scene-card span { font-size: 10px; color: rgba(255,255,255,0.62); font-weight: 600; }
+ 
+/* ── TV / MULTIMEDIA ── */
+.tv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.tv-card { background: rgba(0,100,140,0.09); border: 1px solid rgba(0,180,216,0.14); border-radius: 14px; padding: 11px; display: flex; flex-direction: column; gap: 6px; }
+.tv-name { font-size: 10.5px; font-weight: 600; color: var(--cyan); }
+.tv-status { font-size: 9px; font-weight: 700; display: inline-block; padding: 1px 6px; border-radius: 6px; }
+.tv-status.on     { color: var(--cyan);  background: rgba(0,180,216,0.15); }
+.tv-status.off    { color: rgba(255,255,255,0.28); background: rgba(255,255,255,0.06); }
+.tv-status.online  { color: var(--green); background: rgba(0,200,80,0.15); }
+.tv-status.offline { color: rgba(255,255,255,0.28); background: rgba(255,255,255,0.06); }
+.tv-controls { display: flex; gap: 4px; flex-wrap: wrap; }
+.tv-btn { flex: 1; min-width: 32px; padding: 5px 2px; border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.05); border-radius: 8px; color: rgba(255,255,255,0.65); font-size: 10px; cursor: pointer; transition: background 0.15s; text-align: center; }
+.tv-btn:hover { background: rgba(0,180,216,0.14); }
+.tv-btn.on        { background: rgba(0,180,216,0.14); border-color: var(--cyan); color: var(--cyan); }
+.tv-btn.server-on { background: rgba(0,200,80,0.14); border-color: var(--green); color: var(--green); }
+ 
+/* ── MISC ── */
+.section-label { font-size: 9px; text-transform: uppercase; letter-spacing: 1.4px; color: rgba(255,255,255,0.28); margin: 9px 0 5px; padding-left: 2px; }
+#offline-banner { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); background: rgba(220,30,30,0.9); color: #fff; font-size: 11px; font-weight: 700; padding: 5px 16px; border-radius: 18px; z-index: 999; display: none; }
+</style>
+</head>
+<body>
+<div id="offline-banner">⚠ Sin conexión con Home Assistant</div>
+ 
+<!-- PLANO -->
+<div id="scene">
+  <div id="scene-inner">
+ 
+    <div class="fp-layer" id="fp-base"></div>
+    <div class="fp-layer" id="fp-cocina"></div>
+    <div class="fp-layer" id="fp-comedor"></div>
+    <div class="fp-layer" id="fp-living"></div>
+    <div class="fp-layer" id="fp-cuadro"></div>
+    <div class="fp-layer" id="fp-arboles"></div>
+    <div class="fp-layer" id="fp-garage"></div>
+    <div class="fp-layer" id="fp-reflector"></div>
+    <div class="fp-layer" id="fp-exterior"></div>
+    <div class="fp-layer" id="fp-alero"></div>
+    <div class="fp-layer" id="fp-garage-fondo"></div>
+    <div class="fp-layer" id="fp-estudio"></div>
+    <div class="fp-layer" id="fp-paso"></div>
+    <div class="fp-layer" id="fp-taller"></div>
+    <div class="fp-layer" id="fp-tortuga"></div>
+ 
+    <div id="icons-layer">
+ 
+      <!-- ══ LUCES ══ -->
+      <div class="fp-icon light" id="ic-luz-cocina" style="left:66.9%; top:79.7%"
+           onclick="svc('light','toggle','light.luz_cocina_frente')" title="Luz Cocina">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+        <span class="ic-label">Cocina</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-galp-comedor" style="left:55.9%; top:71.4%"
+           onclick="svc('light','toggle','light.galponera_comedor_y_luz_ambiente_luz')" title="Comedor">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+        <span class="ic-label">Comedor</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-galp-comedor2" style="left:56%;top:60.9%"
+           onclick="svc('light','toggle','light.galponera_comedor_y_luz_ambiente_luz_2')" title="Comedor 2">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+        <span class="ic-label">Comedor 2</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-galp-living" style="left:42.7%; top:71.5%"
+           onclick="svc('light','toggle','light.galponera_living_interruptor_1')" title="Living">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+        <span class="ic-label">Living</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-arboles" style="left:45.6%; top:18.3%"
+           onclick="svc('switch','toggle','switch.iluminacion_arboles_patio_interruptor_1')" title="Árboles">
+        <svg viewBox="0 0 24 24"><path d="M11 2h2v3h-2V2zM4.22 4.22l1.42 1.42-1.42 1.42L2.8 5.64 4.22 4.22zm15.56 0l1.42 1.42-1.42 1.42-1.42-1.42 1.42-1.42zM12 6a4 4 0 0 1 4 4c0 1.5-.83 2.81-2.05 3.5L13 22h-2l-.95-8.5A4 4 0 0 1 8 10a4 4 0 0 1 4-4zm-8 4H1v2h3v-2zm18 0h-3v2h3v-2z"/></svg>
+        <span class="ic-label">Árboles</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-reflector" style="left:54.5%; top:48.5%"
+           onclick="svc('switch','toggle','switch.reflector_salida_patio_interruptor_1')" title="Reflector">
+        <svg viewBox="0 0 24 24"><path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41z"/></svg>
+        <span class="ic-label">Reflector</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-garage" style="left:31%; top:81.2%"
+           onclick="svc('light','toggle','light.luz_garage_frente_interruptor_1')" title="Garage">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+        <span class="ic-label">Garage</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-alero" style="left:47%; top:56%"
+           onclick="svc('light','toggle','light.luz_alero_y_garage_fondo_luz_2')" title="Alero">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+        <span class="ic-label">Alero</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-garage-fondo" style="left:31%; top:56%"
+           onclick="svc('light','toggle','light.luz_alero_y_garage_fondo_luz')" title="Garage Fondo">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+        <span class="ic-label">G.Fondo</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-estudio" style="left:59%; top:56%"
+           onclick="svc('light','toggle','light.luz_paso_y_estudio_luz_2')" title="Estudio">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+        <span class="ic-label">Estudio</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-paso" style="left:68%; top:56%"
+           onclick="svc('light','toggle','light.luz_paso_y_estudio_luz')" title="Paso">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+        <span class="ic-label">Paso</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-taller" style="left:75%; top:79%"
+           onclick="svc('light','toggle','light.luz_taller_y_frente_luz')" title="Luz Taller">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+        <span class="ic-label">Taller</span>
+      </div>
+ 
+      <div class="fp-icon light" id="ic-tortuga" style="left:78%; top:95%"
+           onclick="svc('light','toggle','light.luz_taller_y_frente_luz_2')" title="Tortuga Frente">
+        <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+        <span class="ic-label">Tortuga</span>
+      </div>
+ 
+      <!-- ══ SENSORES ALARMA ══ -->
+      <div class="fp-icon sensor" id="ic-zona1" style="left:45.0%; top:95.0%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M2 9h4v6H2V9zm16 0h4v6h-4V9zM8 11.5h8v1H8v-1zM6 12l2-2v4L6 12zm10 0l2-2v4l-2-2z"/></svg>
+        <span class="ic-label">Barrera</span>
+      </div>
+      <div class="fp-icon sensor" id="ic-zona2" style="left:51.6%; top:84.6%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M3 7.5h18v2.5H3V7.5zm0 7h18v2.5H3V14.5z"/></svg>
+        <span class="ic-label">P.Entrada</span>
+      </div>
+      <div class="fp-icon sensor" id="ic-zona3" style="left:67.4%; top:90.1%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M3 7.5h18v2.5H3V7.5zm0 7h18v2.5H3V14.5z"/></svg>
+        <span class="ic-label">V.Cocina</span>
+      </div>
+      <div class="fp-icon sensor" id="ic-zona4" style="left:43.2%; top:84.3%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M3 7.5h18v2.5H3V7.5zm0 7h18v2.5H3V14.5z"/></svg>
+        <span class="ic-label">V.Comedor</span>
+      </div>
+      <div class="fp-icon sensor" id="ic-zona5" style="left:39.5%; top:59.3%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M3 7.5h18v2.5H3V7.5zm0 7h18v2.5H3V14.5z"/></svg>
+        <span class="ic-label">V.C.Patio</span>
+      </div>
+      <div class="fp-icon sensor" id="ic-zona6" style="left:51.7%; top:59.3%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M3 7.5h18v2.5H3V7.5zm0 7h18v2.5H3V14.5z"/></svg>
+        <span class="ic-label">P.Patio</span>
+      </div>
+      <div class="fp-icon sensor" id="ic-zona7" style="left:63.0%; top:52.5%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M7.5 3h2.5v18h-2.5V3zm7 0h2.5v18h-2.5V3z"/></svg>
+        <span class="ic-label">Sala Mús.</span>
+      </div>
+      <div class="fp-icon sensor" id="ic-zona8" style="left:71.2%; top:73.7%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M7.5 3h2.5v18h-2.5V3zm7 0h2.5v18h-2.5V3z"/></svg>
+        <span class="ic-label">V.Taller</span>
+      </div>
+      <div class="fp-icon sensor" id="ic-zona9" style="left:73.7%; top:69.3%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M3 7.5h18v2.5H3V7.5zm0 7h18v2.5H3V14.5z"/></svg>
+        <span class="ic-label">P.Taller</span>
+      </div>
+      <div class="fp-icon sensor" id="ic-zona10" style="left:72.5%; top:23.2%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M3 7.5h18v2.5H3V7.5zm0 7h18v2.5H3V14.5z"/></svg>
+        <span class="ic-label">V.Baño</span>
+      </div>
+      <div class="fp-icon sensor" id="ic-zona11" style="left:59.5%; top:76.4%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6z"/></svg>
+        <span class="ic-label">Mov.Living</span>
+      </div>
+      <div class="fp-icon sensor" id="ic-zona12" style="left:58.5%; top:34.5%" onclick="openDrawer('alarma')">
+        <svg viewBox="0 0 24 24"><path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6z"/></svg>
+        <span class="ic-label">Mov.Hab.</span>
+      </div>
+ 
+      <!-- ══ ACCESOS RÁPIDOS ══ -->
+      <div class="fp-icon acceso" id="ic-tv" style="left:37%; top:71.7%" onclick="openDrawer('tv')" title="TV y Multimedia">
+        <svg viewBox="0 0 24 24"><path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/></svg>
+        <span class="ic-label">TV</span>
+      </div>
+      <div class="fp-icon acceso" id="ic-servidor" style="left:62%; top:58.0%" onclick="openDrawer('tv')" title="Servidor">
+        <svg viewBox="0 0 24 24"><path d="M20 3H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1zm-1 6H5V5h14v4zm1 4H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1zm-1 6H5v-4h14v4zM8 7.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0zm0 6a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"/></svg>
+        <span class="ic-label">Servidor</span>
+      </div>
+      <div class="fp-icon acceso" id="ic-riego" style="left:26%; top:52%" onclick="openDrawer('riego')" title="Riego">
+        <svg viewBox="0 0 24 24"><path d="M17 8C8 10 5.9 16.17 3.82 21.34L5.71 22l1-2.3A4.49 4.49 0 0 0 8 20C19 20 22 3 22 3c-1 2-8 2-5 8zM6.93 16.5c.08-.43.23-.84.43-1.22L9.5 17C8.5 17.35 7.5 17.1 6.93 16.5z"/></svg>
+        <span class="ic-label">Riego</span>
+      </div>
+      <div class="fp-icon acceso" id="ic-ac-living" style="left:63%; top:73%" onclick="openDrawer('clima')" title="AC Living">
+        <svg viewBox="0 0 24 24"><path d="M17 11H3a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-2-2zm0 7H3v-5h14v5zm2-14H2V2h17a3 3 0 0 1 3 3v10h-2V5a1 1 0 0 0-1-1zM6 15.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0zm4 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"/></svg>
+        <span class="ic-label">AC Living</span>
+      </div>
+      <div class="fp-icon acceso" id="ic-ac-hab" style="left:68%; top:41%" onclick="openDrawer('clima')" title="AC Habitación">
+        <svg viewBox="0 0 24 24"><path d="M17 11H3a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-2-2zm0 7H3v-5h14v5zm2-14H2V2h17a3 3 0 0 1 3 3v10h-2V5a1 1 0 0 0-1-1zM6 15.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0zm4 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"/></svg>
+        <span class="ic-label">AC Hab.</span>
+      </div>
+ 
+    </div><!-- /icons-layer -->
+  </div><!-- /scene-inner -->
+</div><!-- /scene -->
+ 
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-pill" id="hud-temp">🌡 --°C</div>
+  <div class="hud-pill" id="hud-hum">💧 --%</div>
+  <div class="hud-pill" id="hud-alarm" onclick="openDrawer('alarma')">
+    <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5z"/></svg>
+  </div>
+  <div class="hud-pill hud-acceso" id="hud-tv" onclick="openDrawer('tv')" title="TV y Multimedia">
+    <svg viewBox="0 0 24 24"><path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/></svg>
+  </div>
+  <div class="hud-pill hud-acceso" id="hud-servidor" onclick="openDrawer('tv')" title="Servidor">
+    <svg viewBox="0 0 24 24"><path d="M20 3H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1zm-1 6H5V5h14v4zm1 4H4a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1zm-1 6H5v-4h14v4zM8 7.5a1 1 0 1 1-2 0 1 1 0 0 1 2 0zm0 6a1 1 0 1 1-2 0 1 1 0 0 1 2 0z"/></svg>
+  </div>
+  <div class="hud-pill hud-acceso" id="hud-riego" onclick="openDrawer('riego')" title="Riego">
+    <svg viewBox="0 0 24 24"><path d="M17 8C8 10 5.9 16.17 3.82 21.34L5.71 22l1-2.3A4.49 4.49 0 0 0 8 20C19 20 22 3 22 3c-1 2-8 2-5 8z"/></svg>
+  </div>
+  <div class="hud-pill hud-acceso" id="hud-asistente" onclick="svc('conversation','process','conversation.home_assistant')" title="Asistente de voz">
+    <svg viewBox="0 0 24 24"><path d="M12 1a11 11 0 1 0 11 11A11 11 0 0 0 12 1zm0 5a1.5 1.5 0 1 1-1.5 1.5A1.5 1.5 0 0 1 12 6zm3 10H9v-1.5h2.25v-4.5H9V9h4.5v6.5H15z"/></svg>
+  </div>
+  <div class="hud-pill" id="hud-titulo">
+    <span class="titulo-main">Panel de control</span>
+    <span class="titulo-sub">Plano interactivo del hogar en tiempo real</span>
+  </div>
+</div>
+ 
+<!-- OVERLAY -->
+<div id="overlay" onclick="closeDrawer()"></div>
+ 
+<!-- DRAWER -->
+<div id="drawer">
+  <div class="drawer-handle"></div>
+  <div class="drawer-header">
+    <div class="drawer-title" id="drawer-title">—</div>
+    <button class="drawer-close" onclick="closeDrawer()">✕</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</div>
+ 
+<!-- NAVBAR -->
+<nav id="navbar">
+  <button class="nav-btn" style="--icon-color:var(--amber)" onclick="openDrawer('luces')">
+    <svg viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/></svg>
+    <span>Luces</span>
+  </button>
+  <button class="nav-btn" style="--icon-color:var(--red)" onclick="openDrawer('alarma')">
+    <svg viewBox="0 0 24 24"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5z"/></svg>
+    <span>Alarma</span>
+  </button>
+  <button class="nav-btn" style="--icon-color:var(--cyan)" onclick="openDrawer('clima')">
+    <svg viewBox="0 0 24 24"><path d="M17.73 12.02l3.98-2.3-1-1.73-3.98 2.3c-.5-.44-1.1-.73-1.73-.88V5h-2v4.41c-.63.15-1.23.44-1.73.88L7.29 8l-1 1.73 3.98 2.3c-.16.5-.25 1.03-.25 1.57s.09 1.07.25 1.57L6.29 17.5l1 1.73 3.98-2.3c.5.44 1.1.73 1.73.88V22h2v-4.18c.63-.15 1.23-.44 1.73-.88l3.98 2.3 1-1.73-3.98-2.3c.16-.5.25-1.03.25-1.57s-.09-1.07-.25-1.57z"/></svg>
+    <span>Clima</span>
+  </button>
+  <button class="nav-btn" style="--icon-color:var(--green)" onclick="openDrawer('riego')">
+    <svg viewBox="0 0 24 24"><path d="M17 8C8 10 5.9 16.17 3.82 21.34L5.71 22l1-2.3A4.49 4.49 0 0 0 8 20C19 20 22 3 22 3c-1 2-8 2-5 8z"/></svg>
+    <span>Riego</span>
+  </button>
+  <button class="nav-btn" style="--icon-color:var(--teal)" onclick="openDrawer('tv')">
+    <svg viewBox="0 0 24 24"><path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/></svg>
+    <span>TV</span>
+  </button>
+  <button class="nav-btn" style="--icon-color:var(--indigo)" onclick="openDrawer('auto')">
+    <svg viewBox="0 0 24 24"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2M7.5 13A2.5 2.5 0 0 0 5 15.5 2.5 2.5 0 0 0 7.5 18 2.5 2.5 0 0 0 10 15.5 2.5 2.5 0 0 0 7.5 13m9 0A2.5 2.5 0 0 0 14 15.5a2.5 2.5 0 0 0 2.5 2.5 2.5 2.5 0 0 0 2.5-2.5A2.5 2.5 0 0 0 16.5 13z"/></svg>
+    <span>Escenas</span>
+  </button>
+  <button class="nav-btn" style="--icon-color:#ff5252" onclick="openDrawer('camaras')">
+    <svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/></svg>
+    <span>Cámaras</span>
+  </button>
+</nav>
+ 
+<script>
+const HA = (window.location.hostname === '192.168.1.101' || window.location.hostname === 'localhost')
+  ? 'http://192.168.1.101:8123'
+  : window.location.origin;
+const FIXED_TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiI4OGRjMDgwYzUyZTc0YjJhYTJmMzdhMDUzOTY0ZWFhNSIsImlhdCI6MTc3NDczMjY1OCwiZXhwIjoyMDkwMDkyNjU4fQ.BscOIThsYiaIoAcdVA4t1f6yrcN_o3JiZrBb4qVGa2I';
+const PING_SERVIDOR = 'binary_sensor.ping_servidor';
+ 
+const states = {};
+let ws, wsId = 1, token = null, activeDrawer = null;
+ 
+const LAYERS = {
+  'light.luz_cocina_frente':                       'fp-cocina',
+  'light.galponera_comedor_y_luz_ambiente_luz':    'fp-comedor',
+  'light.galponera_comedor_y_luz_ambiente_luz_2':  'fp-cuadro',
+  'light.galponera_living_interruptor_1':          'fp-living',
+  'switch.iluminacion_arboles_patio_interruptor_1':'fp-arboles',
+  'switch.reflector_salida_patio_interruptor_1':   'fp-reflector',
+  'light.luz_garage_frente_interruptor_1':         'fp-garage',
+  'light.luz_alero_y_garage_fondo_luz':            'fp-garage-fondo',
+  'light.luz_alero_y_garage_fondo_luz_2':          'fp-alero',
+  'light.luz_paso_y_estudio_luz':                  'fp-paso',
+  'light.luz_paso_y_estudio_luz_2':                'fp-estudio',
+  'light.luz_taller_y_frente_luz':                 'fp-taller',
+  'light.luz_taller_y_frente_luz_2':               'fp-tortuga',
+  'sun.sun':                                       'fp-exterior',
+};
+ 
+const ICONS = {
+  'light.luz_cocina_frente':                          'ic-luz-cocina',
+  'light.galponera_comedor_y_luz_ambiente_luz':        'ic-galp-comedor',
+  'light.galponera_comedor_y_luz_ambiente_luz_2':      'ic-galp-comedor2',
+  'light.galponera_living_interruptor_1':              'ic-galp-living',
+  'switch.iluminacion_arboles_patio_interruptor_1':    'ic-arboles',
+  'switch.reflector_salida_patio_interruptor_1':       'ic-reflector',
+  'light.luz_garage_frente_interruptor_1':             'ic-garage',
+  'light.luz_alero_y_garage_fondo_luz':                'ic-garage-fondo',
+  'light.luz_alero_y_garage_fondo_luz_2':              'ic-alero',
+  'light.luz_paso_y_estudio_luz':                      'ic-paso',
+  'light.luz_paso_y_estudio_luz_2':                    'ic-estudio',
+  'light.luz_taller_y_frente_luz':                     'ic-taller',
+  'light.luz_taller_y_frente_luz_2':                   'ic-tortuga',
+  'binary_sensor.esphome_web_589a20_zona_1_sensor':    'ic-zona1',
+  'binary_sensor.esphome_web_589a20_zona_2_sensor':    'ic-zona2',
+  'binary_sensor.esphome_web_589a20_zona_3_sensor':    'ic-zona3',
+  'binary_sensor.esphome_web_589a20_zona_4_sensor':    'ic-zona4',
+  'binary_sensor.esphome_web_589a20_zona_5_sensor':    'ic-zona5',
+  'binary_sensor.esphome_web_589a20_zona_6_sensor':    'ic-zona6',
+  'binary_sensor.esphome_web_589a20_zona_7_sensor':    'ic-zona7',
+  'binary_sensor.esphome_web_589a20_zona_8_sensor':    'ic-zona8',
+  'binary_sensor.esphome_web_589a20_zona_9_sensor':    'ic-zona9',
+  'binary_sensor.esphome_web_589a20_zona_10_sensor':   'ic-zona10',
+  'binary_sensor.esphome_web_589a20_zona_11_sensor':   'ic-zona11',
+  'binary_sensor.esphome_web_589a20_zona_12_sensor':   'ic-zona12',
+  'media_player.android_tv_55':                        'ic-tv',
+  'climate.bgh_silent_air_frio_calor_6300_watts':      'ic-ac-living',
+  'climate.surrey_3500fg':                             'ic-ac-hab',
+  'switch.programador_de_riego_interruptor_1':         'ic-riego',
+};
+ICONS[PING_SERVIDOR] = 'ic-servidor';
+ 
+function getToken() {
+  if (FIXED_TOKEN) return FIXED_TOKEN;
+  try {
+    const raw = localStorage.getItem('hassTokens');
+    if (raw) { const o = JSON.parse(raw); const k = Object.keys(o)[0]; if (o[k]?.access_token) return o[k].access_token; }
+    const s = localStorage.getItem('_pm_token'); if (s) return s;
+  } catch(e) {}
+  return null;
+}
+function promptToken() {
+  if (FIXED_TOKEN) return FIXED_TOKEN;
+  const t = prompt('🔑 Token de Home Assistant:');
+  if (t?.trim()) { localStorage.setItem('_pm_token', t.trim()); return t.trim(); }
+  return null;
+}
+ 
+function connect() {
+  token = getToken() || promptToken();
+  if (!token) { offline(true); return; }
+  ws = new WebSocket(HA.replace('http','ws') + '/api/websocket');
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'auth_required') ws.send(JSON.stringify({ type:'auth', access_token:token }));
+    else if (m.type === 'auth_ok') {
+      offline(false);
+      ws.send(JSON.stringify({ id:wsId++, type:'get_states' }));
+      ws.send(JSON.stringify({ id:wsId++, type:'subscribe_events', event_type:'state_changed' }));
+    }
+    else if (m.type === 'auth_invalid') { localStorage.removeItem('_pm_token'); token = promptToken(); if (token) connect(); }
+    else if (m.type === 'result' && Array.isArray(m.result)) m.result.forEach(s => upd(s.entity_id, s.state, s.attributes));
+    else if (m.type === 'event' && m.event?.data?.new_state) { const d = m.event.data; upd(d.entity_id, d.new_state.state, d.new_state.attributes); }
+  };
+  ws.onclose = () => { offline(true); setTimeout(connect, 4000); };
+  ws.onerror = () => ws.close();
+}
+ 
+function svc(domain, service, entity_id, extra = {}) {
+  if (!ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ id:wsId++, type:'call_service', domain, service, service_data:{ entity_id, ...extra } }));
+}
+ 
+function upd(id, state, attr) {
+  states[id] = { state, attributes: attr || {} };
+ 
+  if (LAYERS[id]) {
+    const l = document.getElementById(LAYERS[id]);
+    if (l) {
+      let isOn;
+      if (id === 'sun.sun') {
+        const elev = attr?.elevation;
+        isOn = elev !== undefined ? elev < 0 : state === 'below_horizon';
+      } else {
+        isOn = state === 'on';
+      }
+      l.style.opacity = isOn ? '1' : '0';
+    }
+  }
+ 
+  if (ICONS[id]) {
+    const ic = document.getElementById(ICONS[id]);
+    if (ic) {
+      if (ic.classList.contains('light'))  ic.classList.toggle('on', state === 'on');
+      if (ic.classList.contains('sensor')) ic.classList.toggle('open', state === 'on');
+      if (ic.classList.contains('acceso')) {
+        const isOn = state === 'on' || state === 'playing' || state === 'paused' ||
+                     (state !== 'off' && state !== 'unavailable' && state !== 'unknown' && state !== 'idle');
+        ic.classList.toggle('on', isOn);
+      }
+    }
+  }
+ 
+  if (id === 'sensor.smart_ir_temperatura') document.getElementById('hud-temp').textContent = `🌡 ${state}°C`;
+  if (id === 'sensor.smart_ir_humedad')     document.getElementById('hud-hum').textContent  = `💧 ${state}%`;
+ 
+  if (id === 'alarm_control_panel.alarmo') {
+    const el = document.getElementById('hud-alarm');
+    el.classList.remove('armed', 'triggered');
+    if (['armed_home','armed_away','armed_night','armed_vacation'].includes(state)) el.classList.add('armed');
+    else if (state === 'triggered') el.classList.add('triggered');
+  }
+ 
+  if (id === 'media_player.android_tv_55') {
+    document.getElementById('hud-tv').classList.toggle('on', ['on','playing','paused'].includes(state));
+  }
+  if (id === PING_SERVIDOR) {
+    document.getElementById('hud-servidor').classList.toggle('on', state === 'on');
+  }
+  if (id === 'switch.programador_de_riego_interruptor_1') {
+    document.getElementById('hud-riego').classList.toggle('on', state === 'on');
+  }
+ 
+  if (activeDrawer) buildDrawer(activeDrawer);
+}
+ 
+function offline(v) { document.getElementById('offline-banner').style.display = v ? 'block' : 'none'; }
+ 
+function openDrawer(id) {
+  activeDrawer = id;
+  buildDrawer(id);
+  document.getElementById('overlay').classList.add('visible');
+  document.getElementById('drawer').classList.add('open');
+}
+function closeDrawer() {
+  activeDrawer = null;
+  document.getElementById('overlay').classList.remove('visible');
+  document.getElementById('drawer').classList.remove('open');
+}
+ 
+const DRAWER_DEFS = {
+  luces:   { label:'Iluminación',               color:'var(--amber)',  icon:'<path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/>' },
+  alarma:  { label:'Alarma y Sensores',         color:'var(--red)',    icon:'<path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5z"/>' },
+  clima:   { label:'Climatización',             color:'var(--cyan)',   icon:'<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"/>' },
+  riego:   { label:'Riego y Patio',             color:'var(--green)',  icon:'<path d="M17 8C8 10 5.9 16.17 3.82 21.34L5.71 22l1-2.3A4.49 4.49 0 0 0 8 20C19 20 22 3 22 3c-1 2-8 2-5 8z"/>' },
+  tv:      { label:'TV y Multimedia',           color:'var(--teal)',   icon:'<path d="M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z"/>' },
+  auto:    { label:'Escenas y Automatizaciones',color:'var(--indigo)', icon:'<path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1v5h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2v-5h1a7 7 0 0 1 7-7h1V5.73z"/>' },
+  camaras: { label:'Cámaras',                   color:'#ff5252',       icon:'<path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/>' },
+};
+ 
+function buildDrawer(id) {
+  const def = DRAWER_DEFS[id]; if (!def) return;
+  document.getElementById('drawer-title').innerHTML =
+    `<svg viewBox="0 0 24 24" style="fill:${def.color}">${def.icon}</svg><span style="color:${def.color}">${def.label}</span>`;
+  document.getElementById('drawer-body').innerHTML = {
+    luces:bodyLuces, alarma:bodyAlarma, clima:bodyClima,
+    riego:bodyRiego, tv:bodyTV, auto:bodyAuto, camaras:bodyCamaras,
+  }[id]?.() || '';
+}
+ 
+function bodyLuces() {
+  const items = [
+    { id:'light.galponera_living_interruptor_1',           name:'Living',          d:'light' },
+    { id:'light.galponera_comedor_y_luz_ambiente_luz',     name:'Comedor',         d:'light' },
+    { id:'light.galponera_comedor_y_luz_ambiente_luz_2',   name:'Comedor 2',       d:'light' },
+    { id:'light.luz_cocina_frente',                        name:'Cocina Frente',   d:'light' },
+    { id:'light.luz_garage_frente_interruptor_1',          name:'Garage',          d:'light' },
+    { id:'switch.iluminacion_arboles_patio_interruptor_1', name:'Árboles Patio',   d:'switch' },
+    { id:'switch.reflector_salida_patio_interruptor_1',    name:'Reflector',       d:'switch' },
+    { id:'light.luz_alero_y_garage_fondo_luz_2',           name:'Alero',           d:'light' },
+    { id:'light.luz_alero_y_garage_fondo_luz',             name:'Garage Fondo',    d:'light' },
+    { id:'light.luz_paso_y_estudio_luz_2',                 name:'Estudio',         d:'light' },
+    { id:'light.luz_paso_y_estudio_luz',                   name:'Paso',            d:'light' },
+    { id:'light.luz_taller_y_frente_luz',                  name:'Luz Taller',      d:'light' },
+    { id:'light.luz_taller_y_frente_luz_2',                name:'Tortuga Frente',  d:'light' },
+  ];
+  const BULB = `<path d="M12 2a7 7 0 0 1 7 7c0 2.38-1.19 4.47-3 5.74V17a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1v-2.26C6.19 13.47 5 11.38 5 9a7 7 0 0 1 7-7m0 18a1 1 0 0 1 1 1h-2a1 1 0 0 1 1-1m-3-3h6v1H9v-1z"/>`;
+  return `<div class="toggle-grid">${items.map(l => {
+    const on = states[l.id]?.state === 'on';
+    return `<div class="toggle-card ${on?'on':''}" onclick="svc('${l.d}','toggle','${l.id}')">
+      <svg viewBox="0 0 24 24">${BULB}</svg>
+      <div class="tc-name">${l.name}</div>
+      <div class="tc-state">${on?'Encendida':'Apagada'}</div>
+    </div>`;
+  }).join('')}</div>`;
+}
+ 
+function bodyAlarma() {
+  const s = states['alarm_control_panel.alarmo']?.state || 'desconocido';
+  const lbl = { disarmed:'Desarmada', armed_home:'Armada — Casa', armed_away:'Armada — Ausente', triggered:'⚠ DISPARADA', pending:'Pendiente...' };
+  const cls = { disarmed:'disarmed', armed_home:'armed', armed_away:'armed', triggered:'triggered' };
+  const zones = [
+    ['binary_sensor.esphome_web_589a20_zona_1_sensor',  'Barrera Infrarroja Frente'],
+    ['binary_sensor.esphome_web_589a20_zona_2_sensor',  'Puerta de Entrada'],
+    ['binary_sensor.esphome_web_589a20_zona_3_sensor',  'Ventana Cocina'],
+    ['binary_sensor.esphome_web_589a20_zona_4_sensor',  'Ventana Comedor Frente'],
+    ['binary_sensor.esphome_web_589a20_zona_5_sensor',  'Ventana Comedor Patio'],
+    ['binary_sensor.esphome_web_589a20_zona_6_sensor',  'Puerta Patio Comedor'],
+    ['binary_sensor.esphome_web_589a20_zona_7_sensor',  'Sala Música — Puerta'],
+    ['binary_sensor.esphome_web_589a20_zona_8_sensor',  'Ventana Cocina a Taller'],
+    ['binary_sensor.esphome_web_589a20_zona_9_sensor',  'Puerta Taller'],
+    ['binary_sensor.esphome_web_589a20_zona_10_sensor', 'Ventana Baño'],
+    ['binary_sensor.esphome_web_589a20_zona_11_sensor', 'Living Cocina (mov.)'],
+    ['binary_sensor.esphome_web_589a20_zona_12_sensor', 'Habitación (mov.)'],
+  ];
+  const SHIELD = `<path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5z"/>`;
+  const CHECK  = `<path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 13l-2-2 1.41-1.41L10 11.17l4.59-4.58L16 8l-6 6z"/>`;
+  return `
+    <div class="alarm-status ${cls[s]||''}">
+      <svg viewBox="0 0 24 24">${SHIELD}</svg>
+      <div><div class="as-label">Estado del sistema</div><div class="as-state">${lbl[s]||s}</div></div>
+    </div>
+    <div class="alarm-btns">
+      <button class="alarm-btn disarm" onclick="svc('alarm_control_panel','alarm_disarm','alarm_control_panel.alarmo')">🔓 Desarmar</button>
+      <button class="alarm-btn arm"    onclick="svc('alarm_control_panel','alarm_arm_home','alarm_control_panel.alarmo')">🏠 Armar Casa</button>
+      <button class="alarm-btn arm"    onclick="svc('alarm_control_panel','alarm_arm_away','alarm_control_panel.alarmo')">🚗 Armar Ausente</button>
+    </div>
+    <div class="section-label">Zonas</div>
+    <div class="sensor-list">${zones.map(([id,name]) => {
+      const open = states[id]?.state === 'on';
+      return `<div class="sensor-row ${open?'open':''}">
+        <svg viewBox="0 0 24 24">${open?SHIELD:CHECK}</svg>
+        <div class="sr-name">${name}</div>
+        <div class="sr-state">${open?'ABIERTO':'Cerrado'}</div>
+      </div>`;
+    }).join('')}</div>`;
+}
+ 
+function bodyClima() {
+  const splits = [
+    { id:'climate.bgh_silent_air_frio_calor_6300_watts', name:'Split Living' },
+    { id:'climate.surrey_3500fg',                         name:'Split Habitación' },
+  ];
+  const modes = ['off','cool','heat','auto','dry','fan_only'];
+  const mLbl  = { off:'Apagado', cool:'Frío', heat:'Calor', auto:'Auto', dry:'Seco', fan_only:'Vent.' };
+  return `
+    <div class="toggle-grid" style="grid-template-columns:1fr 1fr;margin-bottom:10px">
+      <div class="toggle-card on cyan" style="cursor:default">
+        <svg viewBox="0 0 24 24"><path d="M15 13V5a3 3 0 0 0-6 0v8a5 5 0 1 0 6 0z"/></svg>
+        <div class="tc-name">Temperatura</div>
+        <div class="tc-state">${states['sensor.smart_ir_temperatura']?.state||'--'}°C</div>
+      </div>
+      <div class="toggle-card on cyan" style="cursor:default">
+        <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z"/></svg>
+        <div class="tc-name">Humedad</div>
+        <div class="tc-state">${states['sensor.smart_ir_humedad']?.state||'--'}%</div>
+      </div>
+    </div>
+    <div class="clima-grid">${splits.map(c => {
+      const st = states[c.id]; const mode = st?.state||'off';
+      const temp = st?.attributes?.current_temperature||'--';
+      const tgt  = st?.attributes?.temperature||'--';
+      return `<div class="clima-card">
+        <div class="cc-name">${c.name}</div>
+        <div class="cc-temp">${temp}°</div>
+        <div class="cc-mode">Target ${tgt}° · ${mLbl[mode]||mode}</div>
+        <div class="mode-btns">${modes.map(m =>
+          `<button class="mode-btn ${mode===m?'active':''}" onclick="svc('climate','set_hvac_mode','${c.id}',{hvac_mode:'${m}'})">${mLbl[m]}</button>`
+        ).join('')}</div>
+      </div>`;
+    }).join('')}</div>`;
+}
+ 
+function bodyRiego() {
+  const items = [
+    { id:'switch.programador_de_riego_interruptor_1', name:'Zona Riego 1',     icon:'💧', col:'green',  d:'switch' },
+    { id:'switch.programador_de_riego_interruptor_2', name:'Zona Riego 2',     icon:'💧', col:'green',  d:'switch' },
+    { id:'switch.programador_de_riego_interruptor_3', name:'Tanque Elevado',   icon:'🪣', col:'cyan',   d:'switch' },
+    { id:'switch.programador_de_riego_interruptor_4', name:'Manguera',         icon:'🚿', col:'cyan',   d:'switch' },
+    { id:'switch.boyero_electrico_interruptor_1',     name:'Boyero Perímetro', icon:'⚡', col:'orange', d:'switch' },
+    { id:'input_boolean.bypass_corte_bomba',          name:'Bypass Bomba',     icon:'⚠', col:'red',    d:'input_boolean' },
+  ];
+  return `<div class="toggle-grid">${items.map(it => {
+    const on = states[it.id]?.state === 'on';
+    return `<div class="toggle-card ${on?'on '+it.col:''}" onclick="svc('${it.d}','toggle','${it.id}')">
+      <div style="font-size:22px">${it.icon}</div>
+      <div class="tc-name">${it.name}</div>
+      <div class="tc-state">${on?'Activo':'Inactivo'}</div>
+    </div>`;
+  }).join('')}</div>`;
+}
+ 
+function bodyTV() {
+  const tvs = [
+    { id:'media_player.android_tv_55',         name:'RCA 55"', wol:'button.wake_on_lan_f8_4f_ad_4e_57_5e' },
+    { id:'media_player.lg_webos_tv_up7750psb', name:'LG 50"',  wol:'button.wake_on_lan_18_58_80_5d_b1_2c' },
+  ];
+  const serverOnline  = states[PING_SERVIDOR]?.state === 'on';
+  const serverUnknown = !states[PING_SERVIDOR];
+  const tvCards = tvs.map(tv => {
+    const st = states[tv.id];
+    const on = ['on','playing','paused'].includes(st?.state);
+    return `<div class="tv-card">
+      <div class="tv-name">${tv.name}</div>
+      <div class="tv-status ${on?'on':'off'}">● ${on?'ON':'OFF'}</div>
+      <div class="tv-controls" style="margin-top:4px">
+        <button class="tv-btn ${on?'on':''}" onclick="svc('media_player','toggle','${tv.id}')">⏻</button>
+        <button class="tv-btn" onclick="svc('button','press','${tv.wol}')">📡</button>
+        <button class="tv-btn" onclick="svc('media_player','media_play_pause','${tv.id}')">⏯</button>
+        <button class="tv-btn" onclick="svc('media_player','volume_down','${tv.id}')">🔉</button>
+        <button class="tv-btn" onclick="svc('media_player','volume_up','${tv.id}')">🔊</button>
+        <button class="tv-btn" onclick="svc('media_player','volume_mute','${tv.id}',{is_volume_muted:true})">🔇</button>
+      </div>
+    </div>`;
+  }).join('');
+  const serverCard = `<div class="tv-card">
+    <div class="tv-name">Servidor</div>
+    <div class="tv-status ${serverUnknown?'offline':serverOnline?'online':'offline'}">
+      ● ${serverUnknown?'?':serverOnline?'Online':'Offline'}
+    </div>
+    <div class="tv-controls" style="margin-top:4px">
+      <button class="tv-btn ${serverOnline?'server-on':''}" onclick="svc('script','turn_on','script.encender_debian')">▶ Encender</button>
+      <button class="tv-btn" onclick="svc('shell_command','shutdown_debian','')">⏹ Apagar</button>
+    </div>
+  </div>`;
+  return `<div class="tv-grid">${tvCards}${serverCard}</div>`;
+}
+ 
+function bodyAuto() {
+  const scenes = [
+    { id:'input_boolean.modo_cinema', name:'Modo Cinema', icon:'🎬', d:'input_boolean', sv:'toggle' },
+    { id:'script.a_dormir',           name:'A Dormir',    icon:'🌙', d:'script',        sv:'turn_on' },
+  ];
+  const autos = [
+    ['automation.luces_patio_automaticas',                            'Luces patio auto'],
+    ['automation.riego_diario',                                       'Riego diario'],
+    ['automation.movimiento_frente_detectado',                        'Movimiento frente'],
+    ['automation.desarmar_alarma_cuando_llegamos_por_wifi',           'Desarmar al llegar'],
+    ['automation.armar_alarma_cuando_nadie_esta_en_casa_por_4_horas', 'Armar sin presencia'],
+    ['automation.riego_apagado_automatico_por_tiempo',                'Riego automático off'],
+  ];
+  const ROBOT = `<path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1v5h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2v-5h1a7 7 0 0 1 7-7h1V5.73z"/>`;
+  return `
+    <div class="section-label">Escenas</div>
+    <div class="scene-grid">${scenes.map(sc => `
+      <div class="scene-card" onclick="svc('${sc.d}','${sc.sv}','${sc.id}')">
+        <div style="font-size:24px">${sc.icon}</div>
+        <span>${sc.name}</span>
+      </div>`).join('')}</div>
+    <div class="section-label">Automatizaciones</div>
+    <div class="toggle-grid" style="grid-template-columns:1fr 1fr">${autos.map(([id,name]) => {
+      const on = states[id]?.state === 'on';
+      return `<div class="toggle-card ${on?'on cyan':''}" onclick="svc('automation','toggle','${id}')">
+        <svg viewBox="0 0 24 24">${ROBOT}</svg>
+        <div class="tc-name">${name}</div>
+        <div class="tc-state">${on?'Activa':'Inactiva'}</div>
+      </div>`;
+    }).join('')}</div>`;
+}
+ 
+function bodyCamaras() {
+  return `<div style="text-align:center;padding:16px 0 20px">
+    <div style="font-size:38px;margin-bottom:10px">📷</div>
+    <div style="font-size:12px;color:rgba(255,255,255,0.5);margin-bottom:18px">Sistema de videovigilancia Frigate</div>
+    <button onclick="window.open('http://192.168.1.101:5000','_blank')" style="
+      padding:12px 30px;background:rgba(255,50,50,0.14);
+      border:1px solid rgba(255,50,50,0.3);border-radius:14px;
+      color:#ff5252;font-size:13px;font-weight:700;cursor:pointer;">
+      🔴 Abrir Frigate
+    </button>
+  </div>`;
+}
+ 
+/* ══ ZOOM & PAN ══ */
+let baseScale=1,baseOffX=0,baseOffY=0,userZoom=1,userPanX=0,userPanY=0;
+const MIN_ZOOM=1,MAX_ZOOM=5;
+ 
+function updateScale(){
+  const scene=document.getElementById('scene');
+  const W=scene.clientWidth,H=scene.clientHeight;
+  const scale=Math.min(W/1920,H/1080);
+  baseScale=scale;baseOffX=(W-1920*scale)/2;baseOffY=(H-1080*scale)/2;
+  applyTransform();
+}
+function applyTransform(){
+  const inner=document.getElementById('scene-inner');
+  const scene=document.getElementById('scene');
+  const W=scene.clientWidth,H=scene.clientHeight;
+  const totalScale=baseScale*userZoom;
+  const scaledW=1920*totalScale,scaledH=1080*totalScale;
+  const margin=80;
+  let panMinX,panMaxX,panMinY,panMaxY;
+  if(scaledW>=W){panMinX=W-margin-baseOffX-scaledW;panMaxX=margin-baseOffX;}
+  else{panMinX=-margin;panMaxX=margin;}
+  if(scaledH>=H){panMinY=H-margin-baseOffY-scaledH;panMaxY=margin-baseOffY;}
+  else{panMinY=-margin;panMaxY=margin;}
+  userPanX=Math.max(panMinX,Math.min(panMaxX,userPanX));
+  userPanY=Math.max(panMinY,Math.min(panMaxY,userPanY));
+  inner.style.transform=`translate(${baseOffX+userPanX}px,${baseOffY+userPanY}px) scale(${totalScale})`;
+}
+function zoomAround(cx,cy,newZoom){
+  newZoom=Math.max(MIN_ZOOM,Math.min(MAX_ZOOM,newZoom));
+  const ratio=newZoom/userZoom;
+  userPanX=cx-baseOffX-(cx-baseOffX-userPanX)*ratio;
+  userPanY=cy-baseOffY-(cy-baseOffY-userPanY)*ratio;
+  userZoom=newZoom;applyTransform();
+}
+function resetZoom(){userZoom=1;userPanX=0;userPanY=0;applyTransform();}
+ 
+window.addEventListener('resize',updateScale);
+window.addEventListener('load',updateScale);
+window.addEventListener('orientationchange',()=>setTimeout(updateScale,200));
+ 
+document.getElementById('scene').addEventListener('wheel',e=>{
+  e.preventDefault();
+  const rect=document.getElementById('scene').getBoundingClientRect();
+  zoomAround(e.clientX-rect.left,e.clientY-rect.top,userZoom*(e.deltaY<0?1.12:0.88));
+},{passive:false});
+ 
+let touches={},lastDist=null,lastMid=null;
+let tapStart=null,tapMoved=false,tapTime=0,wasPinching=false;
+ 
+document.getElementById('scene').addEventListener('touchstart',e=>{
+  e.preventDefault();
+  Array.from(e.changedTouches).forEach(t=>{touches[t.identifier]={x:t.clientX,y:t.clientY};});
+  const pts=Object.values(touches);
+  if(pts.length===1){tapStart={x:pts[0].x,y:pts[0].y,px:userPanX,py:userPanY};tapMoved=false;tapTime=Date.now();wasPinching=false;}
+  if(pts.length===2){wasPinching=true;tapStart=null;lastDist=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y);lastMid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};}
+},{passive:false});
+ 
+document.getElementById('scene').addEventListener('touchmove',e=>{
+  e.preventDefault();
+  Array.from(e.changedTouches).forEach(t=>{touches[t.identifier]={x:t.clientX,y:t.clientY};});
+  const pts=Object.values(touches);
+  const rect=document.getElementById('scene').getBoundingClientRect();
+  if(pts.length===1&&tapStart){
+    const dx=pts[0].x-tapStart.x,dy=pts[0].y-tapStart.y;
+    if(Math.hypot(dx,dy)>8){tapMoved=true;userPanX=tapStart.px+dx;userPanY=tapStart.py+dy;applyTransform();}
+  }
+  if(pts.length===2&&lastDist!==null){
+    const dist=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y);
+    const mid={x:(pts[0].x+pts[1].x)/2,y:(pts[0].y+pts[1].y)/2};
+    userPanX+=mid.x-lastMid.x;userPanY+=mid.y-lastMid.y;
+    zoomAround(mid.x-rect.left,mid.y-rect.top,userZoom*(dist/lastDist));
+    lastDist=dist;lastMid=mid;
+  }
+},{passive:false});
+ 
+document.getElementById('scene').addEventListener('touchend',e=>{
+  const changedTouch=e.changedTouches[0];
+  Array.from(e.changedTouches).forEach(t=>delete touches[t.identifier]);
+  const pts=Object.values(touches);
+  if(pts.length<2){lastDist=null;lastMid=null;}
+  if(pts.length===0&&tapStart&&!tapMoved&&!wasPinching&&(Date.now()-tapTime)<300){
+    const el=document.elementFromPoint(changedTouch.clientX,changedTouch.clientY);
+    if(el){const clickable=el.closest('[onclick],button,a');if(clickable&&clickable.closest('#scene'))clickable.click();}
+  }
+  if(pts.length===0){tapStart=null;tapMoved=false;}
+},{passive:true});
+ 
+let lastTap=0;
+document.getElementById('scene').addEventListener('touchend',e=>{
+  if(wasPinching||tapMoved){wasPinching=false;return;}
+  const now=Date.now();if(now-lastTap<300)resetZoom();lastTap=now;
+},{passive:true});
+document.getElementById('scene').addEventListener('dblclick',resetZoom);
+ 
+let dragging=false,dragStart=null;
+document.getElementById('scene').addEventListener('mousedown',e=>{
+  if(e.button!==0)return;dragging=true;
+  dragStart={x:e.clientX,y:e.clientY,px:userPanX,py:userPanY};
+  document.getElementById('scene').style.cursor='grabbing';
+});
+document.addEventListener('mousemove',e=>{
+  if(!dragging)return;userPanX=dragStart.px+(e.clientX-dragStart.x);userPanY=dragStart.py+(e.clientY-dragStart.y);applyTransform();
+});
+document.addEventListener('mouseup',()=>{dragging=false;document.getElementById('scene').style.cursor='';});
+ 
+connect();
+</script>
+ 
+<script>
+  const APP_VERSION = '4.1';
+  if (localStorage.getItem('app_version') !== APP_VERSION) {
+    localStorage.setItem('app_version', APP_VERSION);
+    if ('caches' in window) {
+      caches.keys().then(names => names.forEach(n => caches.delete(n)));
+    }
+  }
+</script>
+</body>
+</html>
+ 
